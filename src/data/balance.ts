@@ -1,0 +1,232 @@
+export type QualityLevel = 'low' | 'medium' | 'high';
+
+export const PALETTE = {
+  oceanShallow: '#3AA6A8',
+  oceanDeep: '#0F6F86',
+  skyHorizon: '#F8DCB0',
+  skyZenith: '#4A9BB5',
+  sandPier: '#E3CDA6',
+  islandGrass: '#A9C774',
+  pineTree: '#3D7F4F',
+  bridgeYellow: '#E3AE36',
+  shipHull: '#24406B',
+  craneOrange: '#D46A3D',
+  uiText: '#565360',
+  uiBg: '#FFF5E2',
+  foamWhite: '#F4F9F7',
+  darkSteel: '#2F3640',
+} as const;
+
+export interface GerstnerWaveConfig {
+  dirX: number;
+  dirZ: number;
+  amplitude: number;
+  wavelength: number;
+  speed: number;
+  steepness: number;
+}
+
+export const BALANCE = {
+  physics: {
+    fixedDt: 1 / 60,
+    maxFrameDt: 0.1,
+    knotsPerUnitSpeed: 1.8,
+  },
+
+  waves: {
+    calmScale: 1.0,
+    stormScale: 2.35,
+    components: [
+      { dirX: 0.85, dirZ: 0.52, amplitude: 0.34, wavelength: 34, speed: 4.2, steepness: 0.42 },
+      { dirX: -0.45, dirZ: 0.89, amplitude: 0.22, wavelength: 21, speed: 3.4, steepness: 0.36 },
+      { dirX: 0.25, dirZ: -0.97, amplitude: 0.14, wavelength: 13, speed: 2.7, steepness: 0.30 },
+      { dirX: -0.91, dirZ: -0.41, amplitude: 0.08, wavelength: 8.5, speed: 2.1, steepness: 0.24 },
+    ] as readonly GerstnerWaveConfig[],
+  },
+
+  quality: {
+    low: {
+      pixelRatioMax: 1.0,
+      oceanSegments: 64,
+      usePlanarReflection: false,
+      reflectionScale: 0.25,
+      shadows: false,
+      wakeMaxParticles: 40,
+    },
+    medium: {
+      pixelRatioMax: 1.5,
+      oceanSegments: 112,
+      usePlanarReflection: true,
+      reflectionScale: 0.32,
+      shadows: true,
+      wakeMaxParticles: 90,
+    },
+    high: {
+      pixelRatioMax: 2.0,
+      oceanSegments: 160,
+      usePlanarReflection: true,
+      reflectionScale: 0.48,
+      shadows: true,
+      wakeMaxParticles: 140,
+    },
+  },
+
+  camera: {
+    fov: 32,
+    near: 0.5,
+    far: 1400,
+    minDistance: 24,
+    maxDistance: 140,
+    defaultDistance: 68,
+    minPitch: 0.22, // rad (~12.6 deg, never goes underwater)
+    maxPitch: 1.48, // rad (~85 deg)
+    waterClearance: 2.5,
+    orbitSensitivity: 0.006,
+    zoomSensitivity: 0.08,
+    smoothSpeed: 7.5,
+    presets: {
+      isometric: { yawOffset: 0.72, pitch: 0.58, distance: 72 },
+      topdown: { yawOffset: 0.0, pitch: 1.38, distance: 92 },
+      chase: { yawOffset: Math.PI, pitch: 0.34, distance: 46 },
+    },
+  },
+
+  shipHandling: {
+    throttleRate: 0.75,
+    rudderRate: 1.8,
+    rudderReturnRate: 2.4,
+    maxRudderAngle: 1.0,
+    forwardDrag: 0.42,
+    lateralDrag: 2.4,
+    angularDrag: 2.6,
+    turnBankFactor: 0.14,
+    buoyancySpring: 14.0,
+    buoyancyDamping: 5.5,
+    pitchSpring: 12.0,
+    pitchDamping: 4.8,
+    rollSpring: 11.0,
+    rollDamping: 4.2,
+    cargoDraftExtra: 0.85,
+    cargoMassPenalty: 0.45,
+    cargoTurnPenalty: 0.30,
+  },
+
+  economy: {
+    startingCash: 2_000_000,
+    startingReputation: 1.0,
+    minReputation: 0.8,
+    maxReputation: 1.5,
+    fuelPricePerTon: 500,
+    portFee: 8_000,
+    tugboatFee: 15_000,
+    tugboatStormMultiplier: 2,
+    sellValueFactor: 0.85,
+    conditionLossPerVoyage: 0.01,
+    repairCostPercentPerOnePercent: 0.002,
+    minConditionToSail: 0.20,
+    oldShipStartCondition: 0.60,
+    oldShipBreakdownMultiplier: 2,
+    cargoRatePerTonNm: 0.014,
+    cargoPriceRandomMin: 0.85,
+    cargoPriceRandomMax: 1.15,
+    cargoLoadMinRatio: 0.60,
+    cargoLoadMaxRatio: 1.00,
+    cargoOffersMin: 4,
+    cargoOffersMax: 6,
+    timedCargoChance: 0.30,
+    timedCargoBonus: 0.25,
+    timedCargoLatePenalty: 0.50,
+    loanMaxFleetRatio: 0.50,
+    loanMonthlyInterest: 0.01,
+    insuranceMonthlyRate: 0.001,
+    insurancePayoutRatio: 0.70,
+    bankruptcyGraceDays: 7,
+    raceModeDays: 180,
+    reputationChanges: {
+      onTimeDelivery: 0.02,
+      lateDelivery: -0.04,
+      cleanDocking: 0.01,
+      collision: -0.03,
+      newPort: 0.02,
+      rescueManual: 0.05,
+      rescueAuto: 0.02,
+    },
+  },
+
+  ships: {
+    old_freighter: {
+      price: 1_200_000,
+      capacityTons: 8_000,
+      designSpeedKnots: 12,
+      fuelPerDayTons: 22,
+      operatingCostPerDay: 3_000,
+      startCondition: 0.60,
+      breakdownMultiplier: 2,
+      length: 19,
+      beam: 4.2,
+      draft: 1.1,
+      maxThrust: 4.6,
+      reverseThrust: 2.6,
+      turnTorque: 1.55,
+      fuelCapacityTons: 450,
+    },
+    standard: {
+      price: 3_500_000,
+      capacityTons: 15_000,
+      designSpeedKnots: 14,
+      fuelPerDayTons: 30,
+      operatingCostPerDay: 5_000,
+      startCondition: 1.0,
+      breakdownMultiplier: 1,
+      length: 24,
+      beam: 5.2,
+      draft: 1.35,
+      maxThrust: 5.5,
+      reverseThrust: 3.1,
+      turnTorque: 1.45,
+      fuelCapacityTons: 700,
+    },
+    modern: {
+      price: 9_000_000,
+      capacityTons: 25_000,
+      designSpeedKnots: 16,
+      fuelPerDayTons: 40,
+      operatingCostPerDay: 8_000,
+      startCondition: 1.0,
+      breakdownMultiplier: 1,
+      length: 30,
+      beam: 6.4,
+      draft: 1.6,
+      maxThrust: 6.4,
+      reverseThrust: 3.6,
+      turnTorque: 1.35,
+      fuelCapacityTons: 1050,
+    },
+  },
+
+  maneuver: {
+    dockingTimeLimitSec: 180,
+    departureTimeLimitSec: 120,
+    dockingMaxAngleDeg: 10,
+    dockingMaxSpeedKnots: 0.5,
+    dockingHoldSeconds: 1.5,
+    collisionMinSpeed: 0.25,
+    collisionDamageScale: 0.045,
+    collisionBounce: 0.35,
+    collisionCooldownSec: 0.9,
+  },
+
+  voyage: {
+    secondsPerGameDay: 2.0,
+    speedMultipliers: [1, 2, 4] as readonly number[],
+    eventCountWeights: {
+      zero: 0.45,
+      one: 0.40,
+      two: 0.15,
+    },
+    engineRepairFee: 20_000,
+    stormDurationSec: 60,
+    minSpeedRatio: 0.7,
+    maxSpeedRatio: 1.2,
+  },
+} as const;
