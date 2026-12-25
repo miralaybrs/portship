@@ -447,6 +447,47 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+.helm-widget {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.helm-svg {
+  width: 78px;
+  height: 78px;
+  transition: transform 0.06s linear;
+  filter: drop-shadow(0 3px 6px rgba(24, 36, 51, 0.22));
+}
+
+.telegraph-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.telegraph-track {
+  position: relative;
+  width: 14px;
+  height: 72px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #3d7f4f 0%, #e3ae36 48%, #d46a3d 100%);
+  border: 1.5px solid var(--ui-border);
+}
+
+.telegraph-knob {
+  position: absolute;
+  left: 50%;
+  width: 22px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--ship-hull);
+  border: 2px solid #fff5e2;
+  transform: translate(-50%, -50%);
+  transition: top 0.06s linear;
+}
+
 .progress-bar {
   width: 100%;
   height: 10px;

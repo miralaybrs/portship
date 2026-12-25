@@ -171,6 +171,11 @@ async function bootstrap(): Promise<void> {
       controller.setMuted(next);
       sound.setMuted(next);
     },
+    onMusicToggle: () => {
+      const next = !sound.isMusicEnabled();
+      sound.setMusicEnabled(next);
+      ui.setMusicEnabled(next);
+    },
     onVoyageSpeedChange: (m: number) => {
       voyageSpeedMult = m;
     },

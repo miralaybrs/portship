@@ -79,7 +79,7 @@ export function createOcean(
   const uShipHalf = uniform(new THREE.Vector2(9.5, 2.1));
   const uSunDir = uniform(sunDirection.clone().normalize());
 
-  // Up to 4 shallow zones (harbor pier / islands) passed as vec3(x, z, radius)
+  // Up to 4 shallow zones (islands/shoreline) passed as vec3(x, z, radius)
   const uZone0 = uniform(new THREE.Vector3(0, 0, 0));
   const uZone1 = uniform(new THREE.Vector3(0, 0, 0));
   const uZone2 = uniform(new THREE.Vector3(0, 0, 0));
@@ -89,7 +89,6 @@ export function createOcean(
   let reflectionNode: ReturnType<typeof reflector> | null = null;
 
   const buildMaterial = (quality: QualityLevel): THREE.MeshBasicNodeMaterial => {
-    // Clean up previous reflector target if any
     if (reflectionNode) {
       scene.remove(reflectionNode.target);
       reflectionNode = null;
@@ -98,8 +97,6 @@ export function createOcean(
     const preset = BALANCE.quality[quality];
     const mat = new THREE.MeshBasicNodeMaterial();
 
-    // PlaneGeometry is rotated -PI/2 on X so local (x, y) maps to world (x, -z)
-    // We instead construct a horizontal geometry (rotated once on BufferGeometry) so local x,z == world x,z!
     const px = positionLocal.x;
     const pz = positionLocal.z;
 
@@ -110,6 +107,7 @@ export function createOcean(
     let normZ = float(0.0).add(0.0);
     let normYTerm = float(0.0).add(0.0);
 
+    // 4 Gerstner waves matching CPU sampleGerstnerWave exactly
     for (let i = 0; i < NORMALIZED_WAVES.length; i++) {
       const w = NORMALIZED_WAVES[i];
       const amp = float(w.amplitude).mul(uAmpScale);
@@ -132,36 +130,47 @@ export function createOcean(
     const displacedPos = vec3(px.add(dispX), dispY, pz.add(dispZ));
     mat.positionNode = displacedPos;
 
+    // Fine procedural surface ripples (fragment-level normal detail for crisp sparkling water)
+    const wx = positionWorld.x;
+    const wz = positionWorld.z;
+    const r1 = sin(wx.mul(0.55).add(wz.mul(0.32)).sub(uTime.mul(1.8)));
+    const r2 = cos(wx.mul(-0.42).add(wz.mul(0.68)).sub(uTime.mul(2.3)));
+    const r3 = sin(wx.mul(1.15).sub(wz.mul(0.95)).add(uTime.mul(2.9)));
+
+    const detailNx = normX.add(r1.mul(0.085)).add(r3.mul(0.045));
+    const detailNz = normZ.add(r2.mul(0.085)).sub(r3.mul(0.045));
     const waveNormal = normalize(
-      vec3(normX, max(float(0.15), float(1.0).sub(normYTerm)), normZ),
+      vec3(detailNx, max(float(0.35), float(1.0).sub(normYTerm)), detailNz),
     );
 
-    // Depth factor from shallow zones (islands/piers)
-    const worldXZ = vec2(positionWorld.x, positionWorld.z);
-    const zoneFactor = (uZone: typeof uZone0) => {
+    // Depth factor from shallow zones (turquoise #3AA6A8 near shore, rich #0F6F86 in open water)
+    const worldXZ = vec2(wx, wz);
+    const zoneShallow = (uZone: typeof uZone0) => {
       const dist = length(worldXZ.sub(vec2(uZone.x, uZone.y)));
       const rad = max(uZone.z, float(0.001));
       const hasZone = smoothstep(float(0.0), float(0.5), uZone.z);
-      return float(1.0).sub(smoothstep(rad.mul(0.55), rad.mul(1.85), dist)).mul(hasZone);
+      return float(1.0).sub(smoothstep(rad.mul(0.92), rad.mul(1.55), dist)).mul(hasZone);
     };
 
     const shallowFactor = clamp(
       max(
-        max(zoneFactor(uZone0), zoneFactor(uZone1)),
-        max(zoneFactor(uZone2), zoneFactor(uZone3)),
+        max(zoneShallow(uZone0), zoneShallow(uZone1)),
+        max(zoneShallow(uZone2), zoneShallow(uZone3)),
       ),
       float(0.0),
       float(1.0),
     );
 
-    // Shoreline foam around piers/islands
+    // Tight, crisp shoreline foam ring (only 1.5-3m around actual coast, never washing out the harbor)
     const shoreBand = (uZone: typeof uZone0) => {
       const dist = length(worldXZ.sub(vec2(uZone.x, uZone.y)));
       const rad = max(uZone.z, float(0.001));
       const hasZone = smoothstep(float(0.0), float(0.5), uZone.z);
-      const wavePulse = sin(uTime.mul(2.4).sub(dist.mul(0.7))).mul(0.5).add(0.5);
-      const edge = float(1.0).sub(smoothstep(rad.mul(0.88), rad.mul(1.16), dist));
-      return edge.mul(mix(float(0.45), float(1.0), wavePulse)).mul(hasZone);
+      const wavePulse = sin(uTime.mul(2.6).sub(dist.mul(1.4))).mul(0.45).add(0.55);
+      const ring = smoothstep(rad.sub(2.2), rad, dist).mul(
+        float(1.0).sub(smoothstep(rad, rad.add(2.6), dist)),
+      );
+      return ring.mul(wavePulse).mul(hasZone).mul(0.82);
     };
 
     const shoreFoam = clamp(
@@ -170,10 +179,10 @@ export function createOcean(
         max(shoreBand(uZone2), shoreBand(uZone3)),
       ),
       float(0.0),
-      float(1.0),
+      float(0.85),
     );
 
-    // Hull foam around the ship's oriented bounding box
+    // Tight hull foam hugging the ship's waterline
     const rel = worldXZ.sub(uShipPos);
     const fwd = uShipDir;
     const right = vec2(fwd.y.negate(), fwd.x);
@@ -182,52 +191,60 @@ export function createOcean(
     const dxBox = max(along.sub(uShipHalf.x), float(0.0));
     const dzBox = max(across.sub(uShipHalf.y), float(0.0));
     const hullDist = length(vec2(dxBox, dzBox));
-    const hullPulse = sin(uTime.mul(3.5).sub(hullDist.mul(1.6))).mul(0.35).add(0.65);
+    const hullPulse = sin(uTime.mul(4.2).sub(hullDist.mul(2.8))).mul(0.3).add(0.7);
     const hullFoam = float(1.0)
-      .sub(smoothstep(float(0.2), float(3.2), hullDist))
-      .mul(hullPulse);
+      .sub(smoothstep(float(0.15), float(1.75), hullDist))
+      .mul(hullPulse)
+      .mul(0.78);
 
-    // Wave crest foam
-    const crestFoam = smoothstep(float(0.42), float(0.85), dispY.div(max(uAmpScale, float(0.4)))).mul(
-      0.35,
-    );
+    // Subtle crisp wave crest highlights + subsurface turquoise scatter
+    const normWaveH = dispY.div(max(uAmpScale, float(0.4)));
+    const sssFactor = smoothstep(float(0.05), float(0.65), normWaveH);
+    const crestFoam = smoothstep(float(0.58), float(0.95), normWaveH)
+      .mul(smoothstep(float(0.1), float(0.9), r1.mul(0.5).add(0.5)))
+      .mul(0.42);
 
-    const baseWater = mix(color(PALETTE.oceanDeep), color(PALETTE.oceanShallow), shallowFactor);
+    // Rich marine water palette with sun-lit turquoise subsurface scattering on wave ridges
+    const deepCol = color(PALETTE.oceanDeep);
+    const shallowCol = color(PALETTE.oceanShallow);
+    const ridgeTurquoise = color('#48C0BE');
+    const baseWater = mix(deepCol, shallowCol, shallowFactor.mul(0.85));
+    const sssWater = mix(baseWater, ridgeTurquoise, sssFactor.mul(0.38));
 
-    // Lighting & view vector
+    // Directional sun shading + subtle stylized facet contrast
     const viewDir = normalize(cameraPosition.sub(positionWorld));
     const ndl = max(dot(waveNormal, uSunDir), float(0.0));
-    const litWater = baseWater.mul(float(0.72).add(ndl.mul(0.38)));
+    const litWater = sssWater.mul(float(0.76).add(ndl.mul(0.34)));
 
-    // Fresnel term
+    // Balanced Fresnel reflection (keeps water vibrant blue-teal while showing crisp reflections!)
     const ndv = clamp(dot(waveNormal, viewDir), float(0.0), float(1.0));
-    const fresnel = pow(float(1.0).sub(ndv), float(3.2)).mul(0.62).add(0.08);
+    const fresnel = pow(float(1.0).sub(ndv), float(3.8)).mul(0.36).add(0.06);
 
-    // Reflection: planar reflector on Medium/High, sky-only on Low
-    const skyReflectCol = mix(color(PALETTE.skyHorizon), color(PALETTE.skyZenith), float(0.45));
+    const skyReflectCol = mix(color('#72B8C6'), color(PALETTE.skyHorizon), float(0.35));
     let waterWithReflect;
     if (preset.usePlanarReflection) {
       reflectionNode = reflector({ resolutionScale: preset.reflectionScale });
       reflectionNode.target.rotateX(-Math.PI / 2);
       scene.add(reflectionNode.target);
 
-      // Distort planar reflection UVs with wave normal for realistic broken reflections
-      const uvOffset = vec2(waveNormal.x, waveNormal.z).mul(0.065);
+      // Wave-broken reflection distortion
+      const uvOffset = vec2(waveNormal.x, waveNormal.z).mul(0.055);
       reflectionNode.uvNode = reflectionNode.uvNode!.add(uvOffset);
 
-      const reflRgb = mix(skyReflectCol, reflectionNode.rgb, float(0.85));
-      waterWithReflect = mix(litWater, reflRgb, fresnel);
+      // Tint reflected objects slightly toward marine palette so water stays rich & readable
+      const reflRgb = mix(skyReflectCol, reflectionNode.rgb, float(0.78));
+      waterWithReflect = mix(litWater, reflRgb, fresnel.mul(0.92));
     } else {
-      waterWithReflect = mix(litWater, skyReflectCol, fresnel.mul(0.75));
+      waterWithReflect = mix(litWater, skyReflectCol, fresnel.mul(0.65));
     }
 
-    // Sun specular sparkle
+    // Crisp sun specular sparkle on wave facets
     const halfVec = normalize(uSunDir.add(viewDir));
-    const specTight = pow(max(dot(waveNormal, halfVec), float(0.0)), float(140.0)).mul(1.4);
-    const specBroad = pow(max(dot(waveNormal, halfVec), float(0.0)), float(24.0)).mul(0.18);
+    const specTight = pow(max(dot(waveNormal, halfVec), float(0.0)), float(220.0)).mul(1.65);
+    const specBroad = pow(max(dot(waveNormal, halfVec), float(0.0)), float(36.0)).mul(0.14);
     const sunSpec = color('#FFF7E4').mul(specTight.add(specBroad));
 
-    const totalFoam = clamp(max(max(hullFoam, shoreFoam), crestFoam), float(0.0), float(0.92));
+    const totalFoam = clamp(max(max(hullFoam, shoreFoam), crestFoam), float(0.0), float(0.86));
     const finalColor = mix(waterWithReflect.add(sunSpec), color(PALETTE.foamWhite), totalFoam);
 
     mat.colorNode = finalColor;
@@ -247,11 +264,11 @@ export function createOcean(
 
   // Instanced low-poly wake trail behind the ship
   const maxWake = BALANCE.quality.high.wakeMaxParticles;
-  const wakeGeo = new THREE.CylinderGeometry(0.9, 1.35, 0.14, 6);
+  const wakeGeo = new THREE.CylinderGeometry(0.75, 1.15, 0.12, 6);
   const wakeMat = new THREE.MeshBasicNodeMaterial({
     color: PALETTE.foamWhite,
     transparent: true,
-    opacity: 0.68,
+    opacity: 0.72,
     depthWrite: false,
   });
   const wakeMesh = new THREE.InstancedMesh(wakeGeo, wakeMat, maxWake);
@@ -275,7 +292,6 @@ export function createOcean(
   let spawnTimer = 0;
   const dummy = new THREE.Object3D();
 
-  // Initialize hidden instances
   dummy.scale.set(0, 0, 0);
   dummy.updateMatrix();
   for (let i = 0; i < maxWake; i++) {
@@ -304,7 +320,6 @@ export function createOcean(
     uTime.value = time;
     uAmpScale.value = amplitudeScale;
     uShipPos.value.set(ship.x, ship.z);
-    // Ship forward vector in XZ: sin(heading), cos(heading)
     const fwdX = Math.sin(ship.heading);
     const fwdZ = Math.cos(ship.heading);
     uShipDir.value.set(fwdX, fwdZ);
@@ -320,36 +335,34 @@ export function createOcean(
       }
     }
 
-    // Keep planar reflector positioned at water level
     if (reflectionNode) {
       reflectionNode.target.position.set(ship.x, 0, ship.z);
     }
 
-    // Spawn wake particles behind stern when ship is moving
     const absSpeed = Math.abs(ship.speed);
     const activeLimit = BALANCE.quality[currentQuality].wakeMaxParticles;
     if (absSpeed > 0.35) {
-      spawnTimer += dt * Math.min(3.5, absSpeed * 0.85);
-      const interval = 0.085;
+      spawnTimer += dt * Math.min(4.0, absSpeed * 0.9);
+      const interval = 0.08;
       while (spawnTimer >= interval) {
         spawnTimer -= interval;
         const p = particles[spawnCursor % activeLimit];
         spawnCursor = (spawnCursor + 1) % activeLimit;
 
         const sternSign = ship.speed >= 0 ? -1 : 1;
-        const offsetAlong = sternSign * (ship.halfLength * 0.92);
-        const sideJitter = (Math.random() - 0.5) * ship.halfBeam * 0.95;
+        const offsetAlong = sternSign * (ship.halfLength * 0.9);
+        const sideJitter = (Math.random() - 0.5) * ship.halfBeam * 0.85;
         const rightX = -fwdZ;
         const rightZ = fwdX;
 
         p.active = true;
         p.x = ship.x + fwdX * offsetAlong + rightX * sideJitter;
         p.z = ship.z + fwdZ * offsetAlong + rightZ * sideJitter;
-        p.vx = rightX * sideJitter * 0.35 - fwdX * ship.speed * 0.08;
-        p.vz = rightZ * sideJitter * 0.35 - fwdZ * ship.speed * 0.08;
+        p.vx = rightX * sideJitter * 0.4 - fwdX * ship.speed * 0.08;
+        p.vz = rightZ * sideJitter * 0.4 - fwdZ * ship.speed * 0.08;
         p.age = 0;
-        p.maxAge = 2.6 + Math.random() * 1.4;
-        p.baseScale = 0.55 + Math.min(1.1, absSpeed * 0.16);
+        p.maxAge = 2.8 + Math.random() * 1.4;
+        p.baseScale = 0.5 + Math.min(1.05, absSpeed * 0.15);
         p.yaw = ship.heading + (Math.random() - 0.5) * 0.5;
       }
     }
@@ -374,12 +387,12 @@ export function createOcean(
       p.z += p.vz * dt;
       const t = p.age / p.maxAge;
       const wave = sampleGerstnerWave(p.x, p.z, time, amplitudeScale);
-      const grow = p.baseScale * (0.7 + t * 2.1);
+      const grow = p.baseScale * (0.65 + t * 2.0);
       const fade = Math.max(0, 1 - t * t);
 
-      dummy.position.set(p.x, wave.y + 0.05, p.z);
+      dummy.position.set(p.x, wave.y + 0.06, p.z);
       dummy.rotation.set(0, p.yaw, 0);
-      dummy.scale.set(grow * fade, 0.35 * fade, grow * fade);
+      dummy.scale.set(grow * fade, 0.32 * fade, grow * fade);
       dummy.updateMatrix();
       wakeMesh.setMatrixAt(i, dummy.matrix);
     }

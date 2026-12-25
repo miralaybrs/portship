@@ -27,6 +27,7 @@ export interface UiCallbacks {
   onStartManeuver: () => void;
   onQualityChange: (q: QualityLevel) => void;
   onMuteToggle: () => void;
+  onMusicToggle: () => void;
   onVoyageSpeedChange: (mult: number) => void;
   onChooseEventManual: (evt: ScheduledVoyageEvent) => void;
   onChooseEventAuto: (evt: ScheduledVoyageEvent) => void;
@@ -55,6 +56,7 @@ export class AppUI {
   private selectedCruiseSpeed: number | null = null;
   private selectedBallastDest: string = '';
   private backendName: 'WebGPU' | 'WebGL 2' = 'WebGL 2';
+  private musicEnabled = true;
   private toastStack: HTMLElement;
 
   // Live HUD elements for 3D maneuver mode (updated every frame without re-rendering DOM)
@@ -69,6 +71,8 @@ export class AppUI {
     throttle?: HTMLElement | null;
     rudder?: HTMLElement | null;
     cam?: HTMLElement | null;
+    helmWheel?: HTMLElement | null;
+    telegraphKnob?: HTMLElement | null;
   } = {};
 
   constructor(root: HTMLElement, controller: GameController, callbacks: UiCallbacks) {
@@ -127,6 +131,11 @@ export class AppUI {
     }, 3400);
   }
 
+  setMusicEnabled(enabled: boolean): void {
+    this.musicEnabled = enabled;
+    this.render();
+  }
+
   updateManeuverHud(data: {
     fps: number;
     remainingSec: number;
@@ -150,6 +159,14 @@ export class AppUI {
     if (r.throttle) r.throttle.textContent = `${data.throttlePct}%`;
     if (r.rudder) r.rudder.textContent = `${data.rudderDeg}°`;
     if (r.cam) r.cam.textContent = data.camLabel;
+    if (r.helmWheel) {
+      r.helmWheel.style.transform = `rotate(${(data.rudderDeg * 4.5).toFixed(1)}deg)`;
+    }
+    if (r.telegraphKnob) {
+      // throttlePct in [-100..100] -> top in [92%..8%]
+      const topPct = 50 - (data.throttlePct / 100) * 42;
+      r.telegraphKnob.style.top = `${topPct.toFixed(1)}%`;
+    }
 
     if (data.mode === 'docking') {
       if (r.zone) {
@@ -403,6 +420,7 @@ export class AppUI {
             <button class="btn ${this.screen === 'bank' ? 'btn-active' : ''}" data-nav="bank">🏦 ${t('nav.bank')}</button>
           </div>
           <div class="row">
+            <button class="btn btn-sm" id="btn-music-top">${this.musicEnabled ? '🎵' : '🎵✕'}</button>
             <button class="btn btn-sm" id="btn-mute-top">${st.muted ? '🔇' : '🔊'} ${st.muted ? t('hud.sound.off') : t('hud.sound.on')}</button>
             <button class="btn btn-sm" id="btn-settings-top">⚙️ ${t('nav.settings')}</button>
             <button class="btn btn-sm" id="btn-main-menu-top">${t('nav.menu')}</button>
@@ -790,21 +808,46 @@ export class AppUI {
         </button>
         <button class="btn btn-sm" id="btn-m-cam">🎥 <span id="m-cam">${t('cam.isometric')}</span></button>
         <button class="btn btn-sm" id="btn-m-horn">📯</button>
+        <button class="btn btn-sm" id="btn-m-music" title="Müzik">${this.musicEnabled ? '🎵' : '🎵✕'}</button>
         <button class="btn btn-sm" id="btn-m-mute">${st.muted ? '🔇' : '🔊'}</button>
       </div>
 
-      <div class="hud-panel hud-bottom-left">
-        <div class="gauge-block">
-          <span class="gauge-label">${t('hud.speed')}</span>
-          <span class="gauge-val" id="m-speed">0.0 kn</span>
+      <div class="hud-panel hud-bottom-left" style="gap:16px;">
+        <div class="helm-widget">
+          <svg class="helm-svg" id="m-helm-wheel" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <!-- Outer wooden wheel rim -->
+            <circle cx="50" cy="50" r="34" fill="none" stroke="#8C5327" stroke-width="8" />
+            <circle cx="50" cy="50" r="34" fill="none" stroke="#E3AE36" stroke-width="1.5" opacity="0.7" />
+            <!-- 8 Wooden Spokes & Handles -->
+            <g stroke="#6E3D19" stroke-width="5" stroke-linecap="round">
+              <line x1="50" y1="6" x2="50" y2="94" />
+              <line x1="6" y1="50" x2="94" y2="50" />
+              <line x1="19" y1="19" x2="81" y2="81" />
+              <line x1="81" y1="19" x2="19" y2="81" />
+            </g>
+            <!-- Top King Spoke marker (brass/gold so wheel angle is unmistakable) -->
+            <line x1="50" y1="4" x2="50" y2="20" stroke="#E3AE36" stroke-width="6.5" stroke-linecap="round" />
+            <!-- Center brass hub -->
+            <circle cx="50" cy="50" r="11" fill="#E3AE36" stroke="#24406B" stroke-width="2.5" />
+            <circle cx="50" cy="50" r="4" fill="#24406B" />
+          </svg>
+          <span class="gauge-label">${t('hud.rudder')}: <strong id="m-rudder" style="color:var(--ship-hull);">0°</strong></span>
         </div>
-        <div class="gauge-block">
-          <span class="gauge-label">${t('hud.throttle')}</span>
-          <span class="gauge-val" id="m-throttle">0%</span>
-        </div>
-        <div class="gauge-block">
-          <span class="gauge-label">${t('hud.rudder')}</span>
-          <span class="gauge-val" id="m-rudder">0°</span>
+
+        <div class="telegraph-wrap">
+          <div class="telegraph-track">
+            <div class="telegraph-knob" id="m-telegraph-knob" style="top:50%;"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div class="gauge-block" style="min-width:76px;">
+              <span class="gauge-label">${t('hud.speed')}</span>
+              <span class="gauge-val" id="m-speed">0.0 kn</span>
+            </div>
+            <div class="gauge-block" style="min-width:76px;">
+              <span class="gauge-label">${t('hud.throttle')}</span>
+              <span class="gauge-val" id="m-throttle">0%</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -824,6 +867,8 @@ export class AppUI {
       throttle: this.root.querySelector('#m-throttle'),
       rudder: this.root.querySelector('#m-rudder'),
       cam: this.root.querySelector('#m-cam'),
+      helmWheel: this.root.querySelector('#m-helm-wheel'),
+      telegraphKnob: this.root.querySelector('#m-telegraph-knob'),
     };
 
     this.root.querySelector('#btn-m-tug')?.addEventListener('click', () => {
@@ -834,6 +879,9 @@ export class AppUI {
     });
     this.root.querySelector('#btn-m-horn')?.addEventListener('click', () => {
       this.callbacks.onHorn();
+    });
+    this.root.querySelector('#btn-m-music')?.addEventListener('click', () => {
+      this.callbacks.onMusicToggle();
     });
     this.root.querySelector('#btn-m-mute')?.addEventListener('click', () => {
       this.callbacks.onMuteToggle();
@@ -1048,6 +1096,9 @@ export class AppUI {
 
     this.root.querySelector('#btn-skip-tut')?.addEventListener('click', () => {
       this.controller.skipTutorial();
+    });
+    this.root.querySelector('#btn-music-top')?.addEventListener('click', () => {
+      this.callbacks.onMusicToggle();
     });
     this.root.querySelector('#btn-mute-top')?.addEventListener('click', () => {
       this.callbacks.onMuteToggle();

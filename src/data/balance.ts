@@ -106,7 +106,7 @@ export const BALANCE = {
     pitchDamping: 4.8,
     rollSpring: 11.0,
     rollDamping: 4.2,
-    cargoDraftExtra: 0.85,
+    cargoDraftExtra: 0.42,
     cargoMassPenalty: 0.45,
     cargoTurnPenalty: 0.30,
   },
